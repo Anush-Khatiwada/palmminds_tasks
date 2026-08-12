@@ -89,7 +89,7 @@ class ChatRequest(BaseModel):
 
 @app.post("/chat")
 def chat(req: ChatRequest):
-    # 1. Retrieve context
+    
     context = retrieve_context(req.query)
     system_prompt =  (
         f"You are an HR assistant. Use this context if relevant: {context}\n\n"
@@ -98,12 +98,12 @@ def chat(req: ChatRequest):
         "If any information is missing, ask the user for it in plain text. DO NOT guess or make up values."
     )
 
-    # 2. Build messages with multi-turn history
+   
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(get_history(req.session_id))
     messages.append({"role": "user", "content": req.query})
 
-    # 3. Call LLM (Groq, OpenAI-compatible)
+    
     response = client.chat.completions.create(
         model="llama-3.3-70b-versatile",
         messages=messages,
@@ -111,7 +111,7 @@ def chat(req: ChatRequest):
     )
     msg = response.choices[0].message
 
-    # 4. Handle tool call for booking
+    
     if msg.tool_calls:
         call = msg.tool_calls[0]
         if call.function.name == "book_interview":
@@ -120,18 +120,18 @@ def chat(req: ChatRequest):
             except json.JSONDecodeError:
                 args = {}
             
-            # VALIDATION: Check if all fields exist and aren't empty/placeholder
+           
             required = ["name", "email", "date", "time"]
             missing = [k for k in required if not args.get(k) or str(args.get(k)).strip().lower() in ["", "n/a", "unknown", "null", "none", "tbd"]]
             
             if missing:
-                # LLM tried to book with missing data. Reject and ask for the missing fields.
+                
                 reply = f"I'd be happy to book the interview, but I still need your {', '.join(missing)} to proceed. Could you please provide them?"
                 add_message(req.session_id, "user", req.query)
                 add_message(req.session_id, "assistant", reply)
                 return {"reply": reply}
             
-            # All data is present and valid, save to database
+           
             booking_id = save_booking(args)
             reply = f"Interview booked successfully! Booking ID: {booking_id} for {args['name']} on {args['date']} at {args['time']}."
             
@@ -139,7 +139,7 @@ def chat(req: ChatRequest):
             add_message(req.session_id, "assistant", reply)
             return {"reply": reply, "booking_id": booking_id}
 
-    # 5. Normal response
+    
     reply = msg.content
     add_message(req.session_id, "user", req.query)
     add_message(req.session_id, "assistant", reply)
